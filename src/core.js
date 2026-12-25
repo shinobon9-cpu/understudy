@@ -11,7 +11,7 @@ const setP = (o, p, v) => { const k = p.split('.'), l = k.pop(); k.reduce((a, x)
 const S = { chars: {}, books: {}, personas: {}, presets: {}, chats: {}, prefs: {}, keys: {}, open: {}, local: false };
 const CAP = {};
 
-const DEF_PREFS = { id: 'prefs', skin: 'velvet', size: 16, style: 'script', sort: 'recent', preset: '', persona: '', books: [], hideMature: false, enterSends: false, showTokens: true, rules: [], css: '', stage: true, bgDim: 78, speech: '', action: '', tier: 'default', view: 'posters' };
+const DEF_PREFS = { id: 'prefs', v: 2, skin: 'onyx', size: 16, style: 'script', sort: 'recent', preset: '', persona: '', books: [], hideMature: false, enterSends: false, showTokens: true, rules: [], css: '', stage: true, bgDim: 45, speech: '', action: '', tier: 'default', view: 'posters' };
 const DEF_PRESET = {
   name: 'House preset', api: 'openrouter', model: '',
   pre: 'You are co-writing an ongoing, interactive story with {{user}}. You play {{char}} and any side characters the scene needs; {{user}} is played only by the other writer, so never decide what {{user}} says, thinks or does.\n\nStay true to {{char}}\'s voice, knowledge and motives. Move the scene forward with concrete action and natural dialogue, and leave {{user}} something to respond to. Put actions and description in *asterisks* and speech in "double quotes". Everyone in a romantic or sexual situation is an adult.',
@@ -30,7 +30,7 @@ const PROVIDERS = {
   deepseek: { n: 'DeepSeek', u: 'https://api.deepseek.com', k: 'https://platform.deepseek.com/api_keys', p: 'temperature frequency_penalty presence_penalty top_p' },
   custom: { n: 'Custom / proxy', u: '', k: '', p: 'temperature repetition_penalty frequency_penalty presence_penalty top_p top_k min_p min_tokens' }
 };
-const blankChar = () => ({ id: uid(), name: '', tagline: '', desc: '', personality: '', scenario: '', first: '', alts: [], examples: '', system: '', post: '', note: '', noteDepth: 4, creatorNotes: '', tags: [], books: [], avatar: '', expr: {}, voice: '', fav: false, rating: 0, folder: '', mature: false, private: '', created: Date.now(), updated: Date.now() });
+const blankChar = () => ({ id: uid(), name: '', tagline: '', desc: '', personality: '', scenario: '', first: '', alts: [], examples: '', system: '', post: '', note: '', noteDepth: 4, creatorNotes: '', tags: [], books: [], avatar: '', pics: [], bg: '', expr: {}, voice: '', fav: false, rating: 0, folder: '', mature: false, private: '', created: Date.now(), updated: Date.now() });
 const blankEntry = () => ({ id: uid(), name: '', keys: [], keys2: [], content: '', on: true, constant: false, selective: false, cased: false, prob: 100, order: 100, pos: 'before', depth: 4 });
 const blankBook = () => ({ id: uid(), name: 'New lorebook', desc: '', scan: 4, budget: 1500, recursive: false, entries: [], updated: Date.now() });
 
@@ -79,6 +79,7 @@ async function boot() {
   const cols = ['chars', 'books', 'personas', 'presets', 'chats', 'meta'], got = await Promise.all(cols.map(c => store.all(c)));
   cols.slice(0, 5).forEach((c, i) => got[i].forEach(o => S[c][o.id] = o));
   S.prefs = { ...DEF_PREFS, ...(got[5].find(o => o.id === 'prefs') || {}) };
+  const op = got[5].find(o => o.id === 'prefs'); if (op && !op.v) { if (op.skin === 'velvet') S.prefs.skin = 'onyx'; if (op.bgDim === 78) S.prefs.bgDim = 45; S.prefs.v = 2; } // one-time move to the new look
   S.keys = (await idb.all('secret').catch(() => []))[0] || {};
 }
 
@@ -101,7 +102,7 @@ const unURL = u => { const [h, d] = u.split(','), s = atob(d); return new Blob([
 const okImg = u => /^(data:image\/|\/_blob\/|blob:)/.test(u || '') ? u : '';
 const hash = s => { let h = 7; for (const c of s || '?') h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 function art(name) { // a painted stand-in portrait for anyone without a picture
-  const h = hash(name), P = [['#f0a58f', '#8c2f3f', '#3a0f1d', '#f7e36b'], ['#8fc7c4', '#2b6470', '#0d2a35', '#ffd9c2'], ['#f3c9a5', '#b4543a', '#431a17', '#fff0d0'], ['#c3b1d6', '#694a78', '#271830', '#f6e58d'], ['#a9c0e6', '#40588f', '#141f3d', '#ffc7b8'], ['#e6d38a', '#9a7430', '#38250f', '#fff6d6']][h % 6];
+  const h = hash(name), P = [['#7d8894', '#3b434d', '#101317', '#ff5b3d'], ['#6f8a90', '#2f4349', '#0d1416', '#e9eef0'], ['#94837c', '#4a3c37', '#161110', '#ffb199'], ['#84808f', '#403c4a', '#131218', '#f2f3f5'], ['#6d7f9b', '#313c50', '#0d1119', '#ff8a73'], ['#8f8b78', '#46432f', '#15140d', '#f4ecd2']][h % 6];
   const [a, b, c, l] = P, x = 90 + h % 120, head = [
     `<path d="M150 150c-46 0-66 44-66 92 0 30-14 52-26 70h184c-12-18-26-40-26-70 0-48-20-92-66-92z" fill="${c}"/><ellipse cx="150" cy="226" rx="34" ry="44" fill="${b}"/><path d="M150 182c19 0 34 20 34 44s-15 44-34 44z" fill="${a}" opacity=".55"/>`,
     `<ellipse cx="150" cy="218" rx="42" ry="52" fill="${b}"/><path d="M150 166c23 0 42 23 42 52s-19 52-42 52z" fill="${a}" opacity=".55"/><path d="M62 196q88-34 176 0l-46-14-10-58q-32-16-64 0l-10 58z" fill="${c}"/>`,
@@ -110,6 +111,7 @@ function art(name) { // a painted stand-in portrait for anyone without a picture
   const far = (h >>> 7) % 2 ? `<path d="M0 270q70-60 150-20t150-30v180H0z" fill="${b}" opacity=".55"/>` : `<g fill="${b}" opacity=".5"><path d="M10 400V210h46v190zM74 400V160h36v240zM196 400V180h42v220zM250 400V230h44v170z"/></g>`;
   return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 400" width="600" height="800"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><path fill="url(#g)" d="M0 0h300v400H0z"/><circle cx="${x}" cy="96" r="52" fill="${l}"/>${far}<g transform="translate(-30 -78) scale(1.2)"><path d="M40 400c4-78 48-112 110-112s106 34 110 112z" fill="${c}"/><path d="M150 288c62 0 106 34 110 112h-44c-6-60-28-92-66-112z" fill="${b}" opacity=".6"/>${head}</g></svg>`);
 }
+const bgOf = C => { const b = C.chat.bg, c = charOf(C, C.chat.chars[0]); return b === 'none' ? '' : b === 'avatar' ? pic(c) : okImg(b) || (c.bg === 'none' ? '' : okImg(c.bg) || okImg(c.avatar)); }; // chat's own choice, then the character's, then their portrait
 const pic = c => okImg(c?.avatar) || art(c?.name);
 
 // ---------- card files (V1/V2/V3 JSON and PNG) ----------
