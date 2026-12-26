@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Voice test</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0c0d0f">
+<style>
+:root{color-scheme:dark;--bg:#0c0d0f;--card:#15171a;--line:#2a2d32;--ink:#f2f3f5;--dim:#969ca6;--acc:#ff5b3d}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif}
+main{max-width:620px;margin:auto;padding:calc(20px + env(safe-area-inset-top)) 16px 50px}
+h1{font-size:28px;line-height:1.1;margin:0 0 8px}h2{font-size:18px;margin:0 0 6px}p{margin:0 0 12px}.dim{color:var(--dim);font-size:14px}
+section{border:1px solid var(--line);background:var(--card);border-radius:3px;padding:16px;margin-top:14px}section[inert]{opacity:.4}
+button{font:inherit;font-weight:700;width:100%;min-height:48px;border-radius:3px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 14px;margin-top:8px}button.go{background:var(--acc);border-color:var(--acc);color:#0c0d0f}button:disabled{opacity:.5}
+textarea,select{font:inherit;width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:11px;min-height:46px}
+input[type=file]{font:inherit;width:100%;margin:6px 0 12px}label.ck{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}.ck input{width:22px;height:22px;flex:none;accent-color:var(--acc)}
+progress{width:100%;height:8px;accent-color:var(--acc);display:block;margin:12px 0 6px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.55 ui-monospace,monospace;margin:0}
+.bad{border-color:var(--acc)}a{color:var(--acc)}audio{width:100%;margin-top:12px}:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+</style></head><body><main>
+<h1>Voice test</h1><p class="dim">Checks whether this phone can run the voice AI by itself. Your characters and chats are not touched, and voice clips stay on this phone.</p>
+<section id="crash" class="bad" hidden><h2>It stopped last time</h2><p id="crashT"></p><button id="safe">Try lighter mode</button></section>
+<section><h2>1. Load the voice AI</h2><p class="dim">About 140 MB, downloaded once. Use Wi-Fi and keep this page open.</p><button class="go" id="load">Load</button><progress id="bar" max="1" value="0" hidden></progress><p class="dim" id="st" role="status"></p></section>
+<section id="s2" inert><h2>2. Hear it</h2><p class="dim">Turn off silent mode and turn the volume up.</p><textarea id="txt" rows="4" aria-label="Text to speak">You came back. I had almost stopped looking. Sit down, and tell me everything, starting with the storm.</textarea>
+<label class="dim" for="voice" style="display:block;margin-top:10px">Voice</label><select id="voice"><option value="alba">Alba (built in)</option></select><button class="go" id="say">Speak</button><button id="stop">Stop</button><div id="out"></div></section>
+<section id="s3" inert><h2>3. Copy a voice</h2><p class="dim">One person talking clearly, with no music or noise. Only the first 10 seconds are used. This downloads another 40 MB the first time.</p><input type="file" id="clip" accept="audio/*,video/mp4,.mp3,.m4a,.wav" aria-label="Voice clip"><label class="ck"><input type="checkbox" id="ok"><span>The person speaking has agreed to have their voice copied.</span></label><button id="clone">Copy this voice</button></section>
+<section><h2>Results</h2><pre id="log">Nothing yet.</pre><button id="copy">Copy results</button></section>
+<p class="dim" style="margin-top:16px">Uses <a href="https://github.com/kyutai-labs/pocket-tts">Pocket TTS</a> by Kyutai (CC BY 4.0), ONNX export by KevinAHM (CC BY 4.0), <a href="lib/LICENSE">pocket-tts-fast</a> (MIT), and the Alba voice by Alba MacKenna (CC BY 4.0), and ONNX Runtime by Microsoft (MIT). <a href="lib/THIRD_PARTY_NOTICES.md">Notices</a></p>
+</main><script type="module">
+const $ = i => document.getElementById(i), L = [], K = 'voice-test';
+const mem = { get: () => { try { return JSON.parse(localStorage[K] || '{}'); } catch { return {}; } }, set: o => { try { localStorage[K] = JSON.stringify({ ...mem.get(), ...o }); } catch {} } };
+const log = t => { L.push(t); $('log').textContent = L.join('\n'); }, st = t => $('st').textContent = t;
+const stage = s => mem.set({ stage: s }); // if iOS closes the page mid-way, the next visit can say where
+const q = new URLSearchParams(location.search), one = q.has('light');
+const fail = (w, e) => { stage(''); log(`FAILED while ${w}: ${e?.message || e}`); st(`Stopped while ${w}. See Results below.`); };
+const prev = mem.get().stage; if (prev) { $('crash').hidden = false; $('crashT').textContent = `The page closed while ${prev}. That usually means the phone ran out of memory for it.`; log(`Last visit ended while ${prev}${mem.get().light ? ' (lighter mode)' : ''}`); stage(''); }
+$('safe').onclick = () => location.search = '?light';
+mem.set({ light: one });
+// multi-core needs one automatic reload the first time
+if (!one && 'serviceWorker' in navigator && !crossOriginIsolated && !sessionStorage.sw) try { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; sessionStorage.sw = 1; location.reload(); await new Promise(() => {}); } catch (e) { log('Multi-core setup not available: ' + (e?.message || e)); }
+log(`Phone: ${navigator.userAgent.match(/OS [\d_]+|Android [\d.]+/)?.[0].replace(/_/g, '.') || 'other'}, ${navigator.hardwareConcurrency || '?'} cores, multi-core ${crossOriginIsolated && !one ? 'on' : 'off'}`);
+const { PocketTTS, decodeAudioFile, chunksToWavBlob } = await import('./lib/index.js');
+let tts, ctx, voices = {}, url;
+const sec = t => ((performance.now() - t) / 1000).toFixed(1) + ' s';
+$('load').onclick = async () => {
+  $('load').disabled = true; $('bar').hidden = false; const t = performance.now(), got = {}; stage('downloading'); let ready = 0;
+  try {
+    tts = new PocketTTS({ language: 'english', precision: 'int8-wide', voiceBaseUrl: new URL('lib/', location.href).href, ortBaseUrl: new URL('lib/ort/', location.href).href, maxThreads: one ? 1 : 4 });
+    const info = await tts.load(e => {
+      if (e.type === 'progress') { got[e.label] = [e.loaded || 0, e.total || 0]; const v = Object.values(got), a = v.reduce((x, y) => x + y[0], 0); $('bar').value = Math.min(1, a / 126e6); st(`Downloading, ${Math.round(a / 1e6)} MB`); }
+      else { if (!ready && /session/i.test(e.status)) ready = 1; if (ready) stage('starting the voice AI'); st('Starting the voice AI…'); }
+    });
+    voices.alba = await tts.useVoice('alba'); stage(''); $('bar').value = 1; st('Ready.'); log(`Loaded in ${sec(t)}, using ${info.actualThreads} core${info.actualThreads > 1 ? 's' : ''}`); $('s2').inert = $('s3').inert = false;
+  } catch (e) { fail('loading', e); $('load').disabled = false; tts?.destroy(); }
+};
+$('say').onclick = async () => {
+  const text = $('txt').value.trim(); if (!text) return; if (navigator.audioSession) navigator.audioSession.type = 'playback'; ctx ||= new AudioContext(); ctx.resume();
+  $('say').disabled = true; $('say').textContent = 'Thinking…'; stage('speaking'); const t = performance.now(); let first = 0, name = $('voice').selectedOptions[0].text;
+  try {
+    const r = await tts.speak(text, { voice: voices[$('voice').value], audioContext: ctx, mode: 'adaptive', onChunk: () => first ||= performance.now() - t, onPlaybackStart: () => { $('say').textContent = 'Speaking…'; } }), wall = (performance.now() - t) / 1000, blob = chunksToWavBlob(r.chunks), len = (blob.size - 44) / 48000; stage('');
+    const x = len / wall; log(`${name}: ${len.toFixed(1)} s of speech made in ${wall.toFixed(1)} s = ${x.toFixed(2)}x real time, first sound ready after ${(first / 1000).toFixed(1)} s. ${x >= 1.15 ? 'Fast enough to speak live.' : x >= .5 ? 'Too slow for live, would work with a short wait.' : 'Too slow to be practical.'}`);
+    if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(blob); $('out').innerHTML = '<audio controls></audio>'; $('out').firstChild.src = url; await r.played;
+  } catch (e) { /stop|cancel|abort/i.test(e?.message) ? stage('') : fail('speaking', e); } finally { $('say').disabled = false; $('say').textContent = 'Speak'; }
+};
+$('stop').onclick = () => tts?.stop();
+$('clone').onclick = async () => {
+  const f = $('clip').files[0]; if (!f) return st2('Choose a clip first'); if (!$('ok').checked) return st2('Tick the box to confirm they agreed'); $('clone').disabled = true; st2('Copying… this can take a minute'); stage('copying a voice'); const t = performance.now();
+  try { const { audio, sampleRate } = await decodeAudioFile(f); if (audio.length / sampleRate < 3) throw Error('that clip is under 3 seconds long'); const id = 'c' + Date.now(); voices[id] = await tts.cloneVoice(audio, { inputSampleRate: sampleRate, name: id }); stage(''); log(`Copied a voice in ${sec(t)}`); const o = new Option('My clip: ' + f.name.slice(0, 30), id); $('voice').add(o); $('voice').value = id; st2('Done. Go back up and tap Speak.'); setTimeout(() => $('s2').scrollIntoView({ behavior: 'smooth' }), 700); }
+  catch (e) { fail('copying a voice', e); st2('That did not work. See Results.'); }
+  setTimeout(() => { $('clone').disabled = false; $('clone').textContent = 'Copy this voice'; }, 3500);
+};
+const st2 = t => { $('clone').textContent = t; if (!$('clone').disabled) setTimeout(() => $('clone').textContent = 'Copy this voice', 2500); };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(L.join('\n')); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Take a screenshot instead'; } setTimeout(() => $('copy').textContent = 'Copy results', 2000); };
+</script></body></html>
