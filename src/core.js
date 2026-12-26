@@ -8,10 +8,10 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const getP = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
 const setP = (o, p, v) => { const k = p.split('.'), l = k.pop(); k.reduce((a, x) => a[x] ??= {}, o)[l] = v; };
 
-const S = { chars: {}, books: {}, personas: {}, presets: {}, chats: {}, prefs: {}, keys: {}, open: {}, local: false };
+const S = { chars: {}, books: {}, personas: {}, presets: {}, chats: {}, sounds: {}, prefs: {}, keys: {}, open: {}, local: false };
 const CAP = {};
 
-const DEF_PREFS = { id: 'prefs', v: 2, skin: 'onyx', size: 16, style: 'script', sort: 'recent', preset: '', persona: '', books: [], hideMature: false, enterSends: false, showTokens: true, rules: [], css: '', stage: true, bgDim: 45, speech: '', action: '', tier: 'default', view: 'posters' };
+const DEF_PREFS = { id: 'prefs', v: 2, skin: 'onyx', size: 16, style: 'script', sort: 'recent', preset: '', persona: '', books: [], hideMature: false, enterSends: false, showTokens: true, rules: [], css: '', stage: true, bgDim: 45, speech: '', action: '', tier: 'default', view: 'posters', snd: false, sndAuto: true, sndNew: true, sndBg: 55, sndFx: 70 };
 const DEF_PRESET = {
   name: 'House preset', api: 'openrouter', model: '',
   pre: 'You are co-writing an ongoing, interactive story with {{user}}. You play {{char}} and any side characters the scene needs; {{user}} is played only by the other writer, so never decide what {{user}} says, thinks or does.\n\nStay true to {{char}}\'s voice, knowledge and motives. Move the scene forward with concrete action and natural dialogue, and leave {{user}} something to respond to. Put actions and description in *asterisks* and speech in "double quotes". Everyone in a romantic or sexual situation is an adult.',
@@ -30,7 +30,7 @@ const PROVIDERS = {
   deepseek: { n: 'DeepSeek', u: 'https://api.deepseek.com', k: 'https://platform.deepseek.com/api_keys', p: 'temperature frequency_penalty presence_penalty top_p' },
   custom: { n: 'Custom / proxy', u: '', k: '', p: 'temperature repetition_penalty frequency_penalty presence_penalty top_p top_k min_p min_tokens' }
 };
-const blankChar = () => ({ id: uid(), name: '', tagline: '', desc: '', personality: '', scenario: '', first: '', alts: [], examples: '', system: '', post: '', note: '', noteDepth: 4, creatorNotes: '', tags: [], books: [], avatar: '', pics: [], bg: '', expr: {}, voice: '', fav: false, rating: 0, folder: '', mature: false, private: '', created: Date.now(), updated: Date.now() });
+const blankChar = () => ({ id: uid(), name: '', tagline: '', desc: '', personality: '', scenario: '', first: '', alts: [], examples: '', system: '', post: '', note: '', noteDepth: 4, creatorNotes: '', tags: [], books: [], avatar: '', pics: [], bg: '', expr: {}, voice: '', sound: '', fav: false, rating: 0, folder: '', mature: false, private: '', created: Date.now(), updated: Date.now() });
 const blankEntry = () => ({ id: uid(), name: '', keys: [], keys2: [], content: '', on: true, constant: false, selective: false, cased: false, prob: 100, order: 100, pos: 'before', depth: 4 });
 const blankBook = () => ({ id: uid(), name: 'New lorebook', desc: '', scan: 4, budget: 1500, recursive: false, entries: [], updated: Date.now() });
 
@@ -76,8 +76,8 @@ async function boot() {
     CAP.img = sample && (await sample.limits().catch(() => null))?.images;
     if (db && CAP.uid) store = remote; else S.local = true;
   } else { navigator.storage?.persist?.().catch(() => {}); }
-  const cols = ['chars', 'books', 'personas', 'presets', 'chats', 'meta'], got = await Promise.all(cols.map(c => store.all(c)));
-  cols.slice(0, 5).forEach((c, i) => got[i].forEach(o => S[c][o.id] = o));
+  const cols = ['chars', 'books', 'personas', 'presets', 'chats', 'meta', 'sounds'], got = await Promise.all(cols.map(c => store.all(c)));
+  cols.forEach((c, i) => S[c] && got[i].forEach(o => S[c][o.id] = o));
   S.prefs = { ...DEF_PREFS, ...(got[5].find(o => o.id === 'prefs') || {}) };
   const op = got[5].find(o => o.id === 'prefs'); if (op && !op.v) { if (op.skin === 'velvet') S.prefs.skin = 'onyx'; if (op.bgDim === 78) S.prefs.bgDim = 45; S.prefs.v = 2; } // one-time move to the new look
   S.keys = (await idb.all('secret').catch(() => []))[0] || {};
