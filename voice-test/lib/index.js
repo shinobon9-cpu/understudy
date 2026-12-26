@@ -1766,8 +1766,9 @@ async function readBody(response, label, fromCache, onProgress) {
     loaded += value.length;
     onProgress?.({ label, loaded, total, fromCache });
   }
-  if (loaded !== total) throw new Error(`Incomplete download of ${label}: ${loaded} of ${total} bytes`);
-  return out;
+  // Understudy change: hosts that gzip report the compressed length, so more bytes than announced is fine. SHA-256 is still checked by the caller.
+  if (loaded < total) throw new Error(`Incomplete download of ${label}: ${loaded} of ${total} bytes`);
+  return loaded === out.length ? out : out.slice(0, loaded);
 }
 var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function cacheNameFor(manifest, prefix = CACHE_PREFIX) {

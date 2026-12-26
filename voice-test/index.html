@@ -34,14 +34,14 @@ $('safe').onclick = () => location.search = '?light';
 mem.set({ light: one });
 // multi-core needs one automatic reload the first time
 if (!one && 'serviceWorker' in navigator && !crossOriginIsolated && !sessionStorage.sw) try { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; sessionStorage.sw = 1; location.reload(); await new Promise(() => {}); } catch (e) { log('Multi-core setup not available: ' + (e?.message || e)); }
-log(`Phone: ${navigator.userAgent.match(/OS [\d_]+|Android [\d.]+/)?.[0].replace(/_/g, '.') || 'other'}, ${navigator.hardwareConcurrency || '?'} cores, multi-core ${crossOriginIsolated && !one ? 'on' : 'off'}`);
-const { PocketTTS, decodeAudioFile, chunksToWavBlob } = await import('./lib/index.js');
+log(`Test version 2. Phone: ${navigator.userAgent.match(/OS [\d_]+|Android [\d.]+/)?.[0].replace(/_/g, '.') || 'other'}, ${navigator.hardwareConcurrency || '?'} cores, multi-core ${crossOriginIsolated && !one ? 'on' : 'off'}`);
+const { PocketTTS, decodeAudioFile, chunksToWavBlob } = await import('./lib/index.js?v=2');
 let tts, ctx, voices = {}, url;
 const sec = t => ((performance.now() - t) / 1000).toFixed(1) + ' s';
 $('load').onclick = async () => {
   $('load').disabled = true; $('bar').hidden = false; const t = performance.now(), got = {}; stage('downloading'); let ready = 0;
   try {
-    tts = new PocketTTS({ language: 'english', precision: 'int8-wide', voiceBaseUrl: new URL('lib/', location.href).href, ortBaseUrl: new URL('lib/ort/', location.href).href, maxThreads: one ? 1 : 4 });
+    tts = new PocketTTS({ language: 'english', precision: 'int8-wide', voiceBaseUrl: new URL('lib/', location.href).href, ortBaseUrl: new URL('lib/ort/', location.href).href, workerUrl: new URL('lib/worker.js?v=2', location.href), maxThreads: one ? 1 : 4 });
     const info = await tts.load(e => {
       if (e.type === 'progress') { got[e.label] = [e.loaded || 0, e.total || 0]; const v = Object.values(got), a = v.reduce((x, y) => x + y[0], 0); $('bar').value = Math.min(1, a / 126e6); st(`Downloading, ${Math.round(a / 1e6)} MB`); }
       else { if (!ready && /session/i.test(e.status)) ready = 1; if (ready) stage('starting the voice AI'); st('Starting the voice AI…'); }
