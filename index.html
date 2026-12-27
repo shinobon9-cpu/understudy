@@ -347,20 +347,28 @@ async function llm(b, { onText = () => {}, signal, raw } = {}) {
       const { url, key } = conn(api), ant = api === 'anthropic', n = v => v === '' || v == null ? undefined : +v;
       if (!url) throw Error('Add the service address in Keys first'); if (!key && api !== 'custom') throw Error(`Add your ${PROVIDERS[api].n} key in More, then Keys`); if (!p.model) throw Error('Choose a model in Configuration first');
       const im = async m => m.img ? await dataURL(await shrink(m.img, 1100)) : null, body = { model: p.model, stream: p.stream !== false };
-      for (const k of PROVIDERS[api].p.split(' ')) if (n(p[k]) !== undefined) body[k] = n(p[k]);
+      for (const k of PROVIDERS[api].p.split(' ')) if (n(p[k]) !== undefined && !S.prefs.skip?.[p.model]?.includes(k)) body[k] = n(p[k]);
       const max = +(b.max ?? p.max_tokens); if (max) body[api === 'openai' ? 'max_completion_tokens' : 'max_tokens'] = max; else if (ant) body.max_tokens = 4096;
       const list = ant ? merge('', b.msgs) : [{ role: 'system', content: b.sys }, ...b.msgs].filter(m => m.content), out = [];
       for (const m of list) { const d = m.role === 'user' && await im(m); out.push({ role: m.role, content: !d ? m.content : [ant ? { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d.split(',')[1] } } : { type: 'image_url', image_url: { url: d } }, { type: 'text', text: m.content }] }); }
       if (ant) { if (b.sys) body.system = b.sys; if (me.length) body.stop_sequences = me.filter(s => s.trim()); const l = out.at(-1); if (l.role === 'assistant' && typeof l.content === 'string') l.content = l.content.trimEnd(); } else if (me.length) body.stop = me.slice(0, 4);
       body.messages = out;
-      const r = await fetch(url + (ant ? '/messages' : '/chat/completions'), { method: 'POST', headers: heads(api, key), body: JSON.stringify(body), signal: ctl.signal });
-      if (!r.ok) { const t = await r.text(); let j; try { j = JSON.parse(t); } catch {} j = Array.isArray(j) ? j[0] : j; throw Error(`${PROVIDERS[api].n} said: ${(j?.error?.metadata?.raw || j?.error?.message || j?.message || t || r.statusText).toString().slice(0, 300)} (${r.status})`); }
+      const noPre = () => { if (out.at(-1).role === 'assistant') out.push({ role: 'user', content: '[Continue from exactly where that stops.]' }); };
+      if (S.prefs.skip?.[p.model]?.includes('prefill')) noPre();
+      let r; for (let tries = 0; ; tries++) {
+        r = await fetch(url + (ant ? '/messages' : '/chat/completions'), { method: 'POST', headers: heads(api, key), body: JSON.stringify(body), signal: ctl.signal }); if (r.ok) break;
+        const t = await r.text(); let j; try { j = JSON.parse(t); } catch {} j = Array.isArray(j) ? j[0] : j; const why = (j?.error?.metadata?.raw || j?.error?.message || j?.message || t || r.statusText).toString();
+        // models differ in which settings they accept: leave out the one it objects to, remember that, and try again
+        const bad = (r.status === 400 || r.status === 422) && tries < 8 && (['top_k', 'min_p', 'min_tokens', 'repetition_penalty', 'frequency_penalty', 'presence_penalty', 'top_p', 'temperature'].find(k => k in body && new RegExp('\\b' + k + '\\b').test(why)) || (out.at(-1).role === 'assistant' && /prefill|end with a user/i.test(why) && 'prefill'));
+        if (!bad) throw Error(`${PROVIDERS[api].n} said: ${why.slice(0, 300)} (${r.status})`);
+        if (bad === 'prefill') noPre(); else delete body[bad]; const sk = S.prefs.skip ||= {}; (sk[p.model] ||= []).push(bad); savePrefs(); toast(`This model does not accept ${bad === 'prefill' ? 'an assistant prefill' : bad.replace(/_/g, ' ')}, so it was left out`);
+      }
       let think = false, why = '';
       if (!/event-stream/.test(r.headers.get('content-type') || '')) { const j = await r.json(); if (j.error) throw Error(j.error.message || 'The service returned an error'); text = ant ? j.content?.map(x => x.text || '').join('') : j.choices?.[0]?.message?.content || ''; think = !!j.choices?.[0]?.message?.reasoning; }
       else {
         const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
         for (;;) { const { value, done: d } = await rd.read(); if (d) break; buf += dec.decode(value, { stream: true }); const ls = buf.split('\n'); buf = ls.pop();
-          for (const l of ls) { if (!l.startsWith('data:')) continue; const s = l.slice(5).trim(); if (!s || s === '[DONE]') continue; let j; try { j = JSON.parse(s); } catch { continue; } if (j.error) throw Error(j.error.message || 'The service stopped early'); const dl = j.choices?.[0]?.delta, x = ant ? j.delta?.text : dl?.content; if (dl?.reasoning || dl?.reasoning_content) think = true; why = j.choices?.[0]?.finish_reason || why; if (x) got(text + x); } }
+          for (const l of ls) { if (!l.startsWith('data:')) continue; const s = l.slice(5).trim(); if (!s || s === '[DONE]') continue; let j; try { j = JSON.parse(s); } catch { continue; } if (j.error) throw Error(j.error.message || 'The service stopped early'); const dl = j.choices?.[0]?.delta, x = ant ? j.delta?.text : dl?.content; if (dl?.reasoning || dl?.reasoning_content || j.delta?.thinking) think = true; why = j.choices?.[0]?.finish_reason || why; if (x) got(text + x); } }
       }
       if (!text.trim()) throw Error(think ? 'The model spent its whole allowance thinking. Raise "Max new tokens" in Configuration.' : 'The AI sent back nothing. Try again.');
     }
