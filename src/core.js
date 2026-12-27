@@ -30,7 +30,7 @@ const PROVIDERS = {
   deepseek: { n: 'DeepSeek', u: 'https://api.deepseek.com', k: 'https://platform.deepseek.com/api_keys', p: 'temperature frequency_penalty presence_penalty top_p' },
   custom: { n: 'Custom / proxy', u: '', k: '', p: 'temperature repetition_penalty frequency_penalty presence_penalty top_p top_k min_p min_tokens' }
 };
-const blankChar = () => ({ id: uid(), name: '', tagline: '', desc: '', personality: '', scenario: '', first: '', alts: [], examples: '', system: '', post: '', note: '', noteDepth: 4, creatorNotes: '', tags: [], books: [], avatar: '', pics: [], bg: '', expr: {}, voice: '', sound: '', fav: false, rating: 0, folder: '', mature: false, private: '', created: Date.now(), updated: Date.now() });
+const blankChar = () => ({ id: uid(), name: '', tagline: '', desc: '', personality: '', scenario: '', first: '', alts: [], examples: '', system: '', post: '', note: '', noteDepth: 4, creatorNotes: '', tags: [], books: [], avatar: '', pics: [], bg: '', expr: {}, voice: '', sound: '', look: false, looks: '', looksOf: '', fav: false, rating: 0, folder: '', mature: false, private: '', created: Date.now(), updated: Date.now() });
 const blankEntry = () => ({ id: uid(), name: '', keys: [], keys2: [], content: '', on: true, constant: false, selective: false, cased: false, prob: 100, order: 100, pos: 'before', depth: 4 });
 const blankBook = () => ({ id: uid(), name: 'New lorebook', desc: '', scan: 4, budget: 1500, recursive: false, entries: [], updated: Date.now() });
 
@@ -145,12 +145,13 @@ function cardIn(j) {
   const d = j.data || j, dp = d.extensions?.depth_prompt || {}, c = blankChar();
   if (!str(d.name || d.char_name)) throw Error('That file has no character in it');
   Object.assign(c, { name: str(d.name || d.char_name), desc: str(d.description ?? d.char_persona), personality: str(d.personality), scenario: str(d.scenario ?? d.world_scenario), first: str(d.first_mes ?? d.char_greeting), examples: str(d.mes_example ?? d.example_dialogue), alts: arr(d.alternate_greetings).map(str), system: str(d.system_prompt), post: str(d.post_history_instructions), creatorNotes: str(d.creator_notes || d.creatorcomment), tags: arr(d.tags).map(str), note: str(dp.prompt), noteDepth: +(dp.depth ?? 4), tagline: str(d.extensions?.understudy?.tagline || d.extensions?.chub?.tagline) });
+  c.looks = str(d.extensions?.understudy?.looks); c.look = !!c.looks;
   c.mature = c.tags.some(t => /nsfw|nsfl|mature|18\+/i.test(t)); let b = null;
   if (arr(d.character_book?.entries).length) { b = bookIn(d.character_book, c.name + ' lore'); c.books = [b.id]; } return [c, b];
 }
 function cardOut(c, v3) {
   const es = c.books.map(i => S.books[i]).filter(Boolean), bk = es.length ? bookOut({ ...es[0], entries: es.flatMap(b => b.entries) }) : undefined;
-  const data = { name: c.name, description: c.desc, personality: c.personality, scenario: c.scenario, first_mes: c.first, mes_example: c.examples, creator_notes: c.creatorNotes, system_prompt: c.system, post_history_instructions: c.post, alternate_greetings: c.alts, tags: c.tags, creator: '', character_version: '', character_book: bk, extensions: { depth_prompt: { prompt: c.note, depth: +c.noteDepth || 4, role: 'system' }, understudy: { tagline: c.tagline } } };
+  const data = { name: c.name, description: c.desc, personality: c.personality, scenario: c.scenario, first_mes: c.first, mes_example: c.examples, creator_notes: c.creatorNotes, system_prompt: c.system, post_history_instructions: c.post, alternate_greetings: c.alts, tags: c.tags, creator: '', character_version: '', character_book: bk, extensions: { depth_prompt: { prompt: c.note, depth: +c.noteDepth || 4, role: 'system' }, understudy: { tagline: c.tagline, ...(c.look && c.looks && { looks: c.looks }) } } };
   if (v3) data.group_only_greetings = [];
   return { spec: v3 ? 'chara_card_v3' : 'chara_card_v2', spec_version: v3 ? '3.0' : '2.0', data };
 }
@@ -228,9 +229,9 @@ function build(C, c, o = {}) {
   let hist = path(C, o.leaf ?? chat.leaf).filter(m => !m.hide); const L = lore(C, c, hist), pick = w => L.filter(e => e.pos === w).map(e => e.x).join('\n\n');
   const add = (n, t) => { t = (t || '').trim(); if (t) parts.push({ n, t }); }, M = t => mac(t, C, c), base = M(p.pre);
   add('Instructions', c.system?.trim() ? mac(c.system, C, c, base) : base); add('Lore', pick('before'));
-  add(c.name, [c.desc && `About ${c.name}:\n${M(c.desc)}`, c.personality && `Personality: ${M(c.personality)}`].filter(Boolean).join('\n\n'));
-  if (group) add('Also in the scene', chat.chars.filter(i => i !== c.id).map(i => { const x = charOf(C, i); return `${x.name}: ${mac(x.desc, C, x).slice(0, 1600)}`; }).join('\n\n'));
-  const sc = M(chat.scenario || c.scenario); add('Scenario', sc && 'Scenario: ' + sc); add('Persona', me.desc && `About ${me.name}:\n${M(me.desc)}`);
+  add(c.name, [c.desc && `About ${c.name}:\n${M(c.desc)}`, M(lookText(c)), c.personality && `Personality: ${M(c.personality)}`].filter(Boolean).join('\n\n'));
+  if (group) add('Also in the scene', chat.chars.filter(i => i !== c.id).map(i => { const x = charOf(C, i); return `${x.name}: ${mac(x.desc, C, x).slice(0, 1600)}${lookText(x) && '\n' + mac(lookText(x), C, x).slice(0, 900)}`; }).join('\n\n'));
+  const sc = M(chat.scenario || c.scenario); add('Scenario', sc && 'Scenario: ' + sc); add('Persona', [me.desc && `About ${me.name}:\n${M(me.desc)}`, M(lookText(me))].filter(Boolean).join('\n\n'));
   add('Lore after', pick('after')); add('Example dialogue', c.examples && 'Example dialogue, for style only:\n' + M(c.examples).replace(/<START>/gi, '---'));
   add('Memory', chat.summary && 'Story so far:\n' + M(chat.summary)); add('Scene facts', chat.facts.length && 'Current state of the scene:\n' + chat.facts.map(f => `${f.n}: ${f.v}`).join('\n'));
   const sys = parts.map(x => x.t).join('\n\n');
@@ -249,6 +250,16 @@ function build(C, c, o = {}) {
 }
 
 // ---------- talking to the AI ----------
+const picMark = u => u ? u.length + '.' + hash(u.slice(-4000)) : ''; // tells whether the picture changed since it was described
+async function lookAt(c) { // describe a portrait once, as text any model can use
+  const u = okImg(c.avatar); if (!u) throw Error('Choose a picture first'); if (INART && !CAP.img) throw Error('Pictures cannot be looked at in this view');
+  let t; try {
+    t = await llm({ sys: 'You describe character art for a writer, so the character looks the same from scene to scene. Report only what can be seen: hair, eyes, skin, build and height impression, apparent age, face, clothing, accessories, distinguishing marks, usual expression or bearing, and any non-human features. Use plain, factual, non-sexual wording in 60 to 130 words, third person, no headings or lists. Do not guess personality, history or who a real person is, and do not mention the picture, background or art style. The writer\'s own description is always right: where the picture disagrees with it, leave that detail out. If you cannot see a picture or cannot describe it, reply with only NOPICTURE.',
+      msgs: [{ role: 'user', content: `Character: ${c.name || 'unnamed'}\nThe writer's description:\n${(c.desc || 'None yet.').slice(0, 3000)}\n\nDescribe how they look in this picture.`, img: u }], p: { ...presetOf(), noEmoji: true, trim: false }, max: 1500 }, { raw: 1 });
+  } catch (e) { if (/\b(image|images|vision|multimodal|modalit\w+)\b/i.test(e.message)) throw Error('The model you have chosen cannot see pictures. Choose another in Configuration, or write their looks yourself.'); throw e; }
+  if (/NO_?\s?PICTURE/i.test(t)) throw Error('The AI could not describe that picture. Try another model, or write their looks yourself.'); return t.trim();
+}
+const lookText = c => c.look && c.looks?.trim() ? `How ${c.name} looks (if this differs from the description of ${c.name}, the description is right):\n${c.looks.trim()}` : '';
 const effApi = p => INART ? 'claude' : p.api;
 const conn = api => { const k = S.keys[api] || {}; return { url: (k.url || PROVIDERS[api]?.u || '').replace(/\/+$/, ''), key: k.key || '' }; };
 const heads = (api, key) => api === 'anthropic' ? { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } : { 'content-type': 'application/json', ...(key && { authorization: 'Bearer ' + key }) };
